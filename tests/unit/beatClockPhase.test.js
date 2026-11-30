@@ -177,3 +177,43 @@ test('BeatClock.stepExternalPosition preserves non-quarter fractional phase (0.1
     }
     assert.equal(switchedAt, 3.5, 'AutoMix switches on the fractional shifted downbeat at 3.5 beats')
 })
+
+test('BeatClock.stepExternalPosition re-anchors immediately on host Start while already playing without stalling', () => {
+    const c = new BeatClock({ bpm: 120 })
+    c.resetExternalTracking({ resetCounter: true })
+
+    // Advance host transport through positions 0..5 -> beat indices 0..5
+    const before = []
+    for (let pos = 0; pos <= 5; pos++) {
+        const beat = c.stepExternalPosition(pos)
+        if (beat) before.push(beat.beatIndex)
+    }
+    assert.deepEqual(before, [0, 1, 2, 3, 4, 5])
+
+    // Host Transport.start() resets positionBeats() back to 0 while still playing:
+    // restarted positions 0..5 must emit monotonic beat indices 6..11 immediately (no dead air).
+    const after = []
+    for (let pos = 0; pos <= 5; pos++) {
+        const beat = c.stepExternalPosition(pos)
+        if (beat) after.push({ pos, beatIndex: beat.beatIndex, beatInBar: beat.beatInBar, isDownbeat: beat.isDownbeat })
+    }
+    assert.deepEqual(after.map((b) => b.pos), [0, 1, 2, 3, 4, 5])
+    assert.deepEqual(after.map((b) => b.beatIndex), [6, 7, 8, 9, 10, 11])
+    assert.equal(after[0].isDownbeat, true)
+    assert.equal(after[4].isDownbeat, true)
+
+    // Same restart with fractional phase 0.125 active: downbeat shifts to 3.5 beats after restart
+    c.setPhaseOffset(0.125, 0)
+    const restartedDownbeats = []
+    let prevIdx = 11
+    for (let step = 0; step <= 20; step++) {
+        const pos = step * 0.25
+        const beat = c.stepExternalPosition(pos)
+        if (beat) {
+            assert.equal(beat.beatIndex, prevIdx + 1)
+            prevIdx = beat.beatIndex
+            if (beat.isDownbeat) restartedDownbeats.push(pos)
+        }
+    }
+    assert.deepEqual(restartedDownbeats, [0, 3.5])
+})

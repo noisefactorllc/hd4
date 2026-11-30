@@ -181,11 +181,13 @@ export class BeatClock {
      */
     stepExternalPosition(positionBeats) {
         if (!Number.isFinite(positionBeats)) return null
+        const transportRewound = this._extAnchored && positionBeats < this._extLastPosBeats - 1e-9
         this._extLastPosBeats = positionBeats
         const wrapped = this._phaseOffset === 1 ? 0 : this._phaseOffset
+        if (transportRewound) this._extOriginBeats = 0
         const shifted = (positionBeats - this._extOriginBeats) + wrapped * 4
         const whole = Math.floor(shifted + 1e-9)
-        if (!this._extAnchored) {
+        if (!this._extAnchored || transportRewound) {
             this._extAnchored = true
             this._extLastShiftedBeat = whole
             this._extLastPhase = wrapped
