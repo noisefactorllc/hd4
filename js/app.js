@@ -367,7 +367,19 @@ async function bootInto({ container = null, audioContext = null, destination = n
         // TAP + manual BPM edits surface through the tempo-bar's `change`
         // event: re-tempo the switching clock and re-anchor its phase so the
         // beat grid that drives AUTO follows the tempo-bar.
-        onTempoChange: (bpm) => { beatClock.setBpm(bpm); beatClock.resetPhase(now()); showParam('TEMPO', `${Math.round(bpm)} BPM`) },
+        onTempoChange: (bpm) => {
+            const t = now()
+            const activePhase = beatClock.phaseOffset
+            beatClock.setBpm(bpm)
+            beatClock.resetPhase(t)
+            if (activePhase !== 0) beatClock.setPhaseOffset(activePhase, t)
+            showParam('TEMPO', `${Math.round(bpm)} BPM`)
+        },
+        onPhaseChange: (phase, meta) => {
+            const t = now()
+            if (meta?.reset) beatClock.resetPhase(t)
+            else beatClock.setPhaseOffset(phase, t)
+        },
         onMode: (m) => { autoMix.setMode(m); showParam('MODE', String(m).toUpperCase()) },
         onBars: (n) => { autoMix.setBarsPerSwitch(n); showParam('BARS', String(n)) },
         onMatchAudio: () => {

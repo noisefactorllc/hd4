@@ -90,3 +90,28 @@ test('the tempo-bar tap re-tempos the switching clock', async ({ page }) => {
     expect(bpm.tempo).toBe(150)
     expect(bpm.clock).toBe(150) // routed into the switching clock
 })
+
+test('the tempo-bar phase slider and reset drive the switching BeatClock', async ({ page }) => {
+    const errors = []
+    page.on('pageerror', (err) => errors.push(err.message))
+
+    await page.evaluate(() => {
+        window.__hd4.beatClock.setBpm(120) // 500ms/beat, 2000ms/bar
+    })
+
+    const setPhase = async (v) => page.locator('.hd4-auto-bar tempo-bar .tempo-bar__phase-slider').evaluate((el, val) => {
+        el.value = String(val)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+    }, v)
+
+    await setPhase(0.5)
+    expect(await page.evaluate(() => window.__hd4.beatClock.phaseOffset)).toBeCloseTo(0.5, 5)
+
+    await setPhase(1)
+    expect(await page.evaluate(() => window.__hd4.beatClock.phaseOffset)).toBeCloseTo(1, 5)
+
+    await page.locator('.hd4-auto-bar tempo-bar .tempo-bar__reset').click()
+    expect(await page.evaluate(() => window.__hd4.beatClock.phaseOffset)).toBe(0)
+    expect(errors).toEqual([])
+})

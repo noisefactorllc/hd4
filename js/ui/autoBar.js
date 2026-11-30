@@ -21,7 +21,7 @@ const MODES = [
 ]
 
 export function buildAutoBar(container, {
-    onToggle, onTempoChange, onMode, onBars, onMatchAudio,
+    onToggle, onTempoChange, onPhaseChange, onMode, onBars, onMatchAudio,
     initialBpm = 120, initialBars = 4, initialMode = 'scan',
 } = {}) {
     const bar = document.createElement('div')
@@ -39,6 +39,9 @@ export function buildAutoBar(container, {
     tempo.setAttribute('manual', '')
     tempo.setAttribute('bpm', String(Math.round(initialBpm)))
     tempo.addEventListener('change', (e) => onTempoChange?.(e.detail?.bpm ?? tempo.bpm))
+    tempo.addEventListener('phasechange', (e) => {
+        onPhaseChange?.(e.detail?.phase ?? 0, { reset: Boolean(e.detail?.reset) })
+    })
 
     const mode = document.createElement('select-dropdown')
     mode.className = 'hd4-auto-mode'
@@ -67,6 +70,24 @@ export function buildAutoBar(container, {
 
     bar.append(heading, autoBtn, tempo, mode, bars, sync)
     container.appendChild(bar)
+
+    // Transitional fallback for shared <tempo-bar> bundles that predate the
+    // `phasechange` event: listens to the internal phase controls only when
+    // scheduler.onPhaseChange is absent, so upgraded bundles never double-fire.
+    const phaseResetBtn = tempo.querySelector('.tempo-bar__reset')
+    const phaseSlider = tempo.querySelector('.tempo-bar__phase-slider')
+    if (phaseResetBtn) {
+        phaseResetBtn.addEventListener('click', () => {
+            if (typeof tempo.scheduler?.onPhaseChange === 'function') return
+            onPhaseChange?.(0, { reset: true })
+        })
+    }
+    if (phaseSlider) {
+        phaseSlider.addEventListener('input', () => {
+            if (typeof tempo.scheduler?.onPhaseChange === 'function') return
+            onPhaseChange?.(Number(phaseSlider.value), { reset: false })
+        })
+    }
 
     return {
         el: bar,

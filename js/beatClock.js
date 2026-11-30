@@ -22,7 +22,10 @@ export class BeatClock {
         this._bpm = clampBpm(bpm)
         this._running = false
         this._lastBeatMs = 0
+        this._barAnchorMs = 0
         this._beatIndex = 0
+        this._barBeatOffset = 0
+        this._phaseOffset = 0
         this._tapTimes = []
     }
 
@@ -30,6 +33,7 @@ export class BeatClock {
     get beatIntervalMs() { return 60000 / this._bpm }
     get running() { return this._running }
     get beatIndex() { return this._beatIndex }
+    get phaseOffset() { return this._phaseOffset }
 
     setBpm(v) {
         const n = Number(v)
@@ -38,8 +42,11 @@ export class BeatClock {
 
     start(now) {
         this._running = true
+        this._barAnchorMs = now
         this._lastBeatMs = now
         this._beatIndex = 0
+        this._barBeatOffset = 0
+        if (this._phaseOffset !== 0) this._applyPhase(now)
     }
 
     stop() { this._running = false }
@@ -58,8 +65,39 @@ export class BeatClock {
         return beats
     }
 
-    /** Re-anchor the beat grid to `now` (e.g. on a detected audio onset). */
-    resetPhase(now) { this._lastBeatMs = now }
+    /** Re-anchor the beat grid to `now` (e.g. on a detected audio onset or phase reset). */
+    resetPhase(now) {
+        this._phaseOffset = 0
+        this._barAnchorMs = now
+        this._lastBeatMs = now
+        this._barBeatOffset = (4 - (this._beatIndex % 4)) % 4
+    }
+
+    /**
+     * Offset the 4-beat bar phase by a normalized fraction in [0, 1] without
+     * emitting a catch-up beat burst. Endpoint 1 wraps to the same grid as 0.
+     */
+    setPhaseOffset(fraction, now) {
+        const n = Number(fraction)
+        if (!Number.isFinite(n)) return
+        this._phaseOffset = Math.max(0, Math.min(1, n))
+        if (this._running && Number.isFinite(now)) {
+            this._applyPhase(now)
+        }
+    }
+
+    _applyPhase(now) {
+        const wrapped = this._phaseOffset === 1 ? 0 : this._phaseOffset
+        const interval = this.beatIntervalMs
+        const barMs = interval * 4
+        const shiftedMs = (now - this._barAnchorMs) + wrapped * barMs
+        const shiftedBeats = shiftedMs / interval
+        const wholeBeats = Math.floor(shiftedBeats)
+        const fracBeatMs = (shiftedBeats - wholeBeats) * interval
+        this._lastBeatMs = now - fracBeatMs
+        const desiredBeatInBar = ((wholeBeats % 4) + 4) % 4
+        this._barBeatOffset = ((desiredBeatInBar - (this._beatIndex % 4)) % 4 + 4) % 4
+    }
 
     /** Fractional position [0,1] within the current beat. */
     beatPhase(now) {
@@ -83,14 +121,16 @@ export class BeatClock {
             const bpm = 60000 / avg
             if (bpm > MIN_BPM && bpm < MAX_BPM) {
                 this._bpm = clampBpm(bpm)
+                this._barAnchorMs = now
                 this._lastBeatMs = now // align the grid to the tap
+                if (this._phaseOffset !== 0) this._applyPhase(now)
             }
         }
         return this._bpm
     }
 
     _beatInfo() {
-        const beatInBar = this._beatIndex % 4
+        const beatInBar = ((this._beatIndex + this._barBeatOffset) % 4 + 4) % 4
         return { beatIndex: this._beatIndex, beatInBar, isDownbeat: beatInBar === 0, bpm: this._bpm }
     }
 }
