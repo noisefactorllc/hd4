@@ -94,9 +94,33 @@ test('BeatClock.resetPhase zeroes phaseOffset and re-anchors bar to now, preserv
     assert.equal(afterReset[3].isDownbeat, true)
 })
 
-test('HD4 autoBar and app wire tempo-bar phasechange into BeatClock without breaking externalBeatMode', () => {
+test('HD4 autoBar and app wire tempo-bar phasechange into BeatClock and externalBeatMode', () => {
     assert.match(autoBarSource, /phasechange/)
     assert.match(autoBarSource, /onPhaseChange/)
     assert.match(appSource, /onPhaseChange/)
     assert.match(appSource, /beatClock\.setPhaseOffset/)
+    assert.match(appSource, /beatClock\.externalBeatInfo/)
+
+    const c = new BeatClock({ bpm: 120 })
+    // Phase 0: downbeats on external beats 0, 4, 8
+    assert.equal(c.externalBeatInfo(0, 0).isDownbeat, true)
+    assert.equal(c.externalBeatInfo(2, 0).isDownbeat, false)
+    assert.equal(c.externalBeatInfo(4, 0).isDownbeat, true)
+
+    // Phase 0.5 (+2 beats): downbeats shift to external beats 2, 6
+    c.setPhaseOffset(0.5, 0)
+    assert.equal(c.externalBeatInfo(0, 0).beatInBar, 2)
+    assert.equal(c.externalBeatInfo(2, 0).isDownbeat, true)
+    assert.equal(c.externalBeatInfo(6, 0).isDownbeat, true)
+
+    // Endpoint 1.0 wraps identically to 0.0
+    c.setPhaseOffset(1, 0)
+    assert.equal(c.externalBeatInfo(0, 0).isDownbeat, true)
+    assert.equal(c.externalBeatInfo(2, 0).isDownbeat, false)
+
+    // Reset offset re-anchors next external beat (e.g. index 2 -> barOffset 2) to downbeat
+    c.resetPhase(1000)
+    const barOffset = (4 - (2 % 4)) % 4
+    assert.equal(c.externalBeatInfo(2, barOffset).isDownbeat, true)
+    assert.equal(c.externalBeatInfo(6, barOffset).isDownbeat, true)
 })

@@ -133,6 +133,18 @@ export class BeatClock {
         const beatInBar = ((this._beatIndex + this._barBeatOffset) % 4 + 4) % 4
         return { beatIndex: this._beatIndex, beatInBar, isDownbeat: beatInBar === 0, bpm: this._bpm }
     }
+
+    /**
+     * Synthesize beat info for an external beat pulse (e.g. rack transport)
+     * honoring the active [0, 1] bar phase offset while keeping beatIndex
+     * monotonic for AutoMix. Endpoint 1 wraps to 0.
+     */
+    externalBeatInfo(beatIndex, barOffset = 0) {
+        const wrapped = this._phaseOffset === 1 ? 0 : this._phaseOffset
+        const phaseBeats = Math.floor(wrapped * 4)
+        const beatInBar = ((beatIndex + barOffset + phaseBeats) % 4 + 4) % 4
+        return { beatIndex, beatInBar, isDownbeat: beatInBar === 0, bpm: this._bpm }
+    }
 }
 
 function clampBpm(n) {

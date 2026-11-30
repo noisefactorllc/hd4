@@ -348,6 +348,7 @@ async function bootInto({ container = null, audioContext = null, destination = n
     // own free-running BeatClock — purely additive.
     let externalBeatMode = false
     let externalBeatIndex = 0
+    let externalBeatOffset = 0
     // Run the exact auto-switch step the RAF loop runs on an internal beat, so
     // the external path and the standalone path share one code path.
     const applyAutoBeat = (beat, t) => {
@@ -377,8 +378,12 @@ async function bootInto({ container = null, audioContext = null, destination = n
         },
         onPhaseChange: (phase, meta) => {
             const t = now()
-            if (meta?.reset) beatClock.resetPhase(t)
-            else beatClock.setPhaseOffset(phase, t)
+            if (meta?.reset) {
+                beatClock.resetPhase(t)
+                externalBeatOffset = (4 - (externalBeatIndex % 4)) % 4
+            } else {
+                beatClock.setPhaseOffset(phase, t)
+            }
         },
         onMode: (m) => { autoMix.setMode(m); showParam('MODE', String(m).toUpperCase()) },
         onBars: (n) => { autoMix.setBarsPerSwitch(n); showParam('BARS', String(n)) },
@@ -1231,7 +1236,10 @@ async function bootInto({ container = null, audioContext = null, destination = n
         // from the internal clock; the host transport does (via syncToExternalBeat).
         setExternalBeatMode(on) {
             externalBeatMode = !!on
-            if (externalBeatMode) externalBeatIndex = 0
+            if (externalBeatMode) {
+                externalBeatIndex = 0
+                externalBeatOffset = 0
+            }
         },
         // Retempo HD4's beat grid + tempo-bar to the host BPM (rack tempo sync).
         setSyncBpm(bpm) {
@@ -1242,11 +1250,10 @@ async function bootInto({ container = null, audioContext = null, destination = n
         },
         // Called once per shared transport beat: optionally retempo, then run
         // one auto-switch step against a beat synthesized from a running index
-        // (so AUTO follows the rack's beats/bars exactly like the internal clock).
+        // (so AUTO follows the rack's beats/bars while honoring phase offset).
         syncToExternalBeat({ bpm } = {}) {
             if (bpm != null) this.setSyncBpm(bpm)
-            const beatInBar = externalBeatIndex % 4
-            const beat = { beatIndex: externalBeatIndex, beatInBar, isDownbeat: beatInBar === 0, bpm: beatClock.bpm }
+            const beat = beatClock.externalBeatInfo(externalBeatIndex, externalBeatOffset)
             externalBeatIndex++
             applyAutoBeat(beat, now())
         },
