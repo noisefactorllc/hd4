@@ -38,7 +38,10 @@ export function buildAutoBar(container, {
     tempo.className = 'hd4-tempo'
     tempo.setAttribute('manual', '')
     tempo.setAttribute('bpm', String(Math.round(initialBpm)))
-    tempo.addEventListener('change', (e) => onTempoChange?.(e.detail?.bpm ?? tempo.bpm))
+    tempo.addEventListener('change', (e) => {
+        if (e.target !== tempo || typeof e.detail?.bpm !== 'number') return
+        onTempoChange?.(e.detail.bpm)
+    })
     tempo.addEventListener('phasechange', (e) => {
         onPhaseChange?.(e.detail?.phase ?? 0, { reset: Boolean(e.detail?.reset) })
     })

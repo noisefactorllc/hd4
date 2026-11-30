@@ -128,19 +128,26 @@ export default function createModule(host) {
     let lastBeat = -1
     let mounted = false
 
-    // Sample the shared transport once per frame; fire one auto-switch step on each
-    // integer-beat crossing while the rack is playing (the §5 "advance on shared beats").
+    // Sample the shared transport once per frame; pass continuous fractional beats
+    // to HD4 so fractional 0..1 phase offsets shift switching downbeats without
+    // quantizing to whole host beats or mutating host.transport.
     function pollBeats() {
         if (!mounted) return
         const tr = host.transport
         if (tr && tr.playing && typeof tr.positionBeats === 'function') {
-            const beat = Math.floor(tr.positionBeats())
-            if (beat !== lastBeat) {
-                lastBeat = beat
-                app?.syncToExternalBeat({ bpm: tr.bpm })
+            const pos = tr.positionBeats()
+            if (typeof app?.syncToExternalPosition === 'function') {
+                app.syncToExternalPosition(pos, { bpm: tr.bpm })
+            } else {
+                const beat = Math.floor(pos)
+                if (beat !== lastBeat) {
+                    lastBeat = beat
+                    app?.syncToExternalBeat({ bpm: tr.bpm })
+                }
             }
         } else {
             lastBeat = -1
+            app?.resetExternalBeatTracking?.()
         }
         beatPollId = requestAnimationFrame(pollBeats)
     }
@@ -181,7 +188,10 @@ export default function createModule(host) {
             // Tempo + play-state follow (snapshots on transport changes).
             unsubscribeTransport = host.transport?.subscribe?.(({ bpm, playing }) => {
                 if (typeof bpm === 'number') app.setSyncBpm(bpm)
-                if (!playing) lastBeat = -1 // re-anchor the beat counter on the next play
+                if (!playing) {
+                    lastBeat = -1 // re-anchor the beat counter on the next play
+                    app.resetExternalBeatTracking?.()
+                }
             }) || null
 
             // Per-frame beat sampling (the transport only pushes on state changes).
@@ -234,7 +244,10 @@ export default function createModule(host) {
         onTransport(state) {
             if (!state) return
             if (typeof state.bpm === 'number') app?.setSyncBpm(state.bpm)
-            if (state.playing === false) lastBeat = -1
+            if (state.playing === false) {
+                lastBeat = -1
+                app?.resetExternalBeatTracking?.()
+            }
         },
     }
 

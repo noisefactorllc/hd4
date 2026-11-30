@@ -124,3 +124,56 @@ test('HD4 autoBar and app wire tempo-bar phasechange into BeatClock and external
     assert.equal(c.externalBeatInfo(2, barOffset).isDownbeat, true)
     assert.equal(c.externalBeatInfo(6, barOffset).isDownbeat, true)
 })
+
+test('BeatClock.stepExternalPosition preserves non-quarter fractional phase (0.125) on timed host positionBeats without bursts', () => {
+    const rackAdapterSource = readFileSync(new URL('../../js/rack-adapter.js', import.meta.url), 'utf8')
+    assert.match(rackAdapterSource, /syncToExternalPosition/)
+
+    function collectDownbeatPositions(phase) {
+        const c = new BeatClock({ bpm: 120 })
+        c.resetExternalTracking({ resetCounter: true })
+        c.setPhaseOffset(phase, 0)
+        const downbeats = []
+        let prevIndex = -1
+        for (let step = 0; step <= 32; step++) {
+            const pos = step * 0.25 // 0.00, 0.25, 0.50, ..., 8.00 beats
+            const beat = c.stepExternalPosition(pos)
+            if (beat) {
+                assert.equal(beat.beatIndex, prevIndex + 1, 'external beatIndex must stay strictly monotonic')
+                prevIndex = beat.beatIndex
+                if (beat.isDownbeat) downbeats.push(pos)
+            }
+        }
+        return downbeats
+    }
+
+    const p0 = collectDownbeatPositions(0)
+    const p125 = collectDownbeatPositions(0.125) // +0.5 beat (250ms at 120 BPM)
+    const p50 = collectDownbeatPositions(0.5)    // +2.0 beats
+    const p100 = collectDownbeatPositions(1)     // wraps identically to 0
+
+    assert.deepEqual(p0, [0, 4, 8])
+    assert.deepEqual(p125, [0, 3.5, 7.5])
+    assert.deepEqual(p50, [2, 6])
+    assert.deepEqual(p100, p0)
+
+    // Mid-stream drag emits zero catch-up burst and preserves AutoMix switching
+    const c = new BeatClock({ bpm: 120 })
+    const mix = new AutoMix({ channelCount: 4, barsPerSwitch: 1 })
+    c.resetExternalTracking({ resetCounter: true })
+    mix.setEnabled(true)
+    mix.reset(0)
+    assert.ok(c.stepExternalPosition(0))
+    c.setPhaseOffset(0.125, 0)
+    assert.equal(c.stepExternalPosition(0.25), null, 'mid-stream phase drag must not emit a catch-up beat')
+    let switchedAt = null
+    for (let step = 2; step <= 32; step++) {
+        const pos = step * 0.25
+        const beat = c.stepExternalPosition(pos)
+        if (beat) {
+            const target = mix.onBeat(beat, 1)
+            if (target && switchedAt === null) switchedAt = pos
+        }
+    }
+    assert.equal(switchedAt, 3.5, 'AutoMix switches on the fractional shifted downbeat at 3.5 beats')
+})

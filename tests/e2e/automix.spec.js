@@ -114,28 +114,28 @@ test('the tempo-bar phase slider and reset drive the switching BeatClock', async
     await page.locator('.hd4-auto-bar tempo-bar .tempo-bar__reset').click()
     expect(await page.evaluate(() => window.__hd4.beatClock.phaseOffset)).toBe(0)
 
-    // Verify rack externalBeatMode AUTO switching honors the real phase slider:
-    // at phase 0.5 (+2 beats) with barsPerSwitch=1, downbeats shift from beat 4 to beat 6.
-    await setPhase(0.5)
-    const extLives = await page.evaluate(() => {
+    // Verify rack externalBeatMode AUTO switching honors non-quarter fractional phase (0.125):
+    // with continuous host positionBeats() stepping in 0.25-beat increments, phase 0.125
+    // (+0.5 beat) shifts the barsPerSwitch=1 downbeat switch from 4.0 beats to 3.5 beats.
+    await setPhase(0.125)
+    const switchedPos = await page.evaluate(() => {
         window.__hd4.switcher.setType('cut')
         window.__hd4.switcher.cut(1)
         window.__hd4.autoMix.setBarsPerSwitch(1)
         window.__hd4.setExternalBeatMode(true)
         window.__hd4.enableAuto(true)
-        const lives = []
-        for (let i = 0; i < 8; i++) {
-            window.__hd4.syncToExternalBeat({ bpm: 120 })
-            lives.push(window.__hd4.switcher.live)
+        let firstSwitchPos = null
+        for (let step = 0; step <= 24; step++) {
+            const pos = step * 0.25
+            window.__hd4.syncToExternalPosition(pos, { bpm: 120 })
+            if (firstSwitchPos === null && window.__hd4.switcher.live === 2) {
+                firstSwitchPos = pos
+            }
         }
         window.__hd4.enableAuto(false)
         window.__hd4.setExternalBeatMode(false)
-        return lives
+        return firstSwitchPos
     })
-    // Beats 0..5 stay on ch1 (beat 2 is downbeat but only 0.5 bars since beat 0);
-    // beat 6 is the shifted downbeat >= 1 bar later -> switches to ch2.
-    expect(extLives[4]).toBe(1)
-    expect(extLives[5]).toBe(1)
-    expect(extLives[6]).toBe(2)
+    expect(switchedPos).toBe(3.5)
     expect(errors).toEqual([])
 })

@@ -380,6 +380,7 @@ async function bootInto({ container = null, audioContext = null, destination = n
             const t = now()
             if (meta?.reset) {
                 beatClock.resetPhase(t)
+                beatClock.resetExternalPhaseAnchor()
                 externalBeatOffset = (4 - (externalBeatIndex % 4)) % 4
             } else {
                 beatClock.setPhaseOffset(phase, t)
@@ -1239,7 +1240,12 @@ async function bootInto({ container = null, audioContext = null, destination = n
             if (externalBeatMode) {
                 externalBeatIndex = 0
                 externalBeatOffset = 0
+                beatClock.resetExternalTracking({ resetCounter: true })
             }
+        },
+        // Reset continuous external-beat tracking when host transport stops.
+        resetExternalBeatTracking() {
+            beatClock.resetExternalTracking({ resetCounter: false })
         },
         // Retempo HD4's beat grid + tempo-bar to the host BPM (rack tempo sync).
         setSyncBpm(bpm) {
@@ -1247,6 +1253,17 @@ async function bootInto({ container = null, audioContext = null, destination = n
             if (!Number.isFinite(n) || n <= 0) return
             beatClock.setBpm(n)
             autoBar.setBpm(n)
+        },
+        // Called once per frame with continuous host transport beats so fractional
+        // 0..1 bar phase offsets (e.g. 0.125 = half a beat) shift AUTO downbeats
+        // smoothly without mutating the shared host transport.
+        syncToExternalPosition(positionBeats, { bpm } = {}) {
+            if (bpm != null) this.setSyncBpm(bpm)
+            const beat = beatClock.stepExternalPosition(positionBeats)
+            if (beat) {
+                externalBeatIndex = beatClock.externalBeatIndex
+                applyAutoBeat(beat, now())
+            }
         },
         // Called once per shared transport beat: optionally retempo, then run
         // one auto-switch step against a beat synthesized from a running index

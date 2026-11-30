@@ -27,6 +27,12 @@ export class BeatClock {
         this._barBeatOffset = 0
         this._phaseOffset = 0
         this._tapTimes = []
+        this._extAnchored = false
+        this._extOriginBeats = 0
+        this._extLastPosBeats = 0
+        this._extLastShiftedBeat = -1
+        this._extLastPhase = 0
+        this._extBeatIndex = 0
     }
 
     get bpm() { return this._bpm }
@@ -144,6 +150,63 @@ export class BeatClock {
         const phaseBeats = Math.floor(wrapped * 4)
         const beatInBar = ((beatIndex + barOffset + phaseBeats) % 4 + 4) % 4
         return { beatIndex, beatInBar, isDownbeat: beatInBar === 0, bpm: this._bpm }
+    }
+
+    /** Current monotonic external-beat counter (used to anchor AutoMix). */
+    get externalBeatIndex() { return this._extBeatIndex }
+
+    /** Reset external continuous-position tracking (e.g. when entering rack mode or transport stops). */
+    resetExternalTracking({ resetCounter = false } = {}) {
+        this._extAnchored = false
+        this._extOriginBeats = 0
+        this._extLastPosBeats = 0
+        this._extLastShiftedBeat = -1
+        this._extLastPhase = this._phaseOffset === 1 ? 0 : this._phaseOffset
+        if (resetCounter) this._extBeatIndex = 0
+    }
+
+    /** Re-anchor the external bar origin to the latest host beat position without mutating host transport. */
+    resetExternalPhaseAnchor() {
+        this._extOriginBeats = this._extLastPosBeats
+        this._extLastPhase = 0
+        if (this._extAnchored) this._extLastShiftedBeat = 0
+    }
+
+    /**
+     * Advance continuous external transport position (in fractional beats),
+     * preserving fractional 0..1 bar phase offsets (e.g. 0.125 = +0.5 beat)
+     * without emitting catch-up bursts on phase drags and keeping beatIndex
+     * strictly monotonic for AutoMix. Returns a beat object on each shifted
+     * beat crossing, or null.
+     */
+    stepExternalPosition(positionBeats) {
+        if (!Number.isFinite(positionBeats)) return null
+        this._extLastPosBeats = positionBeats
+        const wrapped = this._phaseOffset === 1 ? 0 : this._phaseOffset
+        const shifted = (positionBeats - this._extOriginBeats) + wrapped * 4
+        const whole = Math.floor(shifted + 1e-9)
+        if (!this._extAnchored) {
+            this._extAnchored = true
+            this._extLastShiftedBeat = whole
+            this._extLastPhase = wrapped
+            const beatInBar = ((whole % 4) + 4) % 4
+            const beat = { beatIndex: this._extBeatIndex, beatInBar, isDownbeat: beatInBar === 0, bpm: this._bpm }
+            this._extBeatIndex++
+            return beat
+        }
+        if (wrapped !== this._extLastPhase) {
+            this._extLastPhase = wrapped
+            this._extLastShiftedBeat = whole
+            return null
+        }
+        if (whole > this._extLastShiftedBeat) {
+            this._extLastShiftedBeat = whole
+            const beatInBar = ((whole % 4) + 4) % 4
+            const beat = { beatIndex: this._extBeatIndex, beatInBar, isDownbeat: beatInBar === 0, bpm: this._bpm }
+            this._extBeatIndex++
+            return beat
+        }
+        return null
     }
 }
 
