@@ -173,6 +173,7 @@ test('REC records the program and yields a non-empty clip', async ({ page }) => 
     ])
 
     await page.waitForFunction(() => window.__hd4.recorder.recording === false, null, { timeout: 5_000 })
+    await expect(page.locator('.hd4-rec-status')).toBeEmpty()
     const rec = await page.evaluate(() => window.__hd4.lastRecording)
     expect(rec).not.toBeNull()
     expect(rec.size).toBeGreaterThan(0)
@@ -185,6 +186,64 @@ test('REC records the program and yields a non-empty clip', async ({ page }) => 
     await ready(page)
     await expectNoRecoverySurface(page)
     await expectNoDownload(page, () => recoverUnsavedWork(page))
+})
+
+test('an empty take shows No video was recorded, offers no download and stores nothing', async ({ page }) => {
+    // Only in this test: MediaRecorder stops with a zero-byte data event,
+    // reproducing a take whose capture stream produces no video.
+    await page.addInitScript(() => {
+        const NativeMediaRecorder = window.MediaRecorder
+        window.MediaRecorder = class EmptyMediaRecorder extends EventTarget {
+            static isTypeSupported(type) { return NativeMediaRecorder.isTypeSupported(type) }
+            constructor(stream, options = {}) {
+                super()
+                this.stream = stream
+                this.mimeType = options.mimeType || ''
+                this.state = 'inactive'
+            }
+            start() { this.state = 'recording' }
+            stop() {
+                if (this.state === 'inactive') return
+                this.state = 'inactive'
+                queueMicrotask(() => {
+                    this.ondataavailable?.({ data: new Blob([], { type: this.mimeType }) })
+                    this.onstop?.(new Event('stop'))
+                })
+            }
+        }
+    })
+    await page.reload()
+    await ready(page)
+    await page.waitForFunction(() => window.__hd4.renderers.every((r) => r.isRunning), null, { timeout: 30_000 })
+
+    const dialogs = []
+    page.on('dialog', async (dialog) => {
+        dialogs.push(`${dialog.type()}: ${dialog.message()}`)
+        await dialog.dismiss()
+    })
+
+    await page.click('.hd4-rec-btn')
+    await page.waitForFunction(() => window.__hd4.recorder.recording === true, null, { timeout: 5_000 })
+    await expect(page.locator('.hd4-rec-btn')).toHaveClass(/is-active/)
+
+    await expectNoDownload(page, () => page.click('.hd4-rec-btn'))
+
+    await page.waitForFunction(() => window.__hd4.recorder.recording === false, null, { timeout: 5_000 })
+    await expect(page.locator('.hd4-rec-btn')).not.toHaveClass(/is-active/)
+    await expect(page.locator('.hd4-rec-btn')).toHaveText('REC')
+    await expect(page.locator('.hd4-rec-status')).toHaveText('No video was recorded')
+    expect(dialogs).toEqual([])
+
+    const rec = await page.evaluate(() => window.__hd4.lastRecording)
+    expect(rec).not.toBeNull()
+    expect(rec.size).toBe(0)
+    await expect.poll(() => savedTakes(page)).toEqual([])
+
+    await page.reload()
+    await ready(page)
+    await expectNoRecoverySurface(page)
+    await expectNoDownload(page, () => recoverUnsavedWork(page))
+    await expect.poll(() => savedTakes(page)).toEqual([])
 })
 
 for (const navigation of ['reload', 'tab close']) {

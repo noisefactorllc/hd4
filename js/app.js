@@ -572,9 +572,13 @@ async function bootInto({ container = null, audioContext = null, destination = n
         finishingRecording = (async () => {
             const out = await recorder.stop()
             outputBar.setRecording(false)
-            if (out?.blob.size > 0) downloadBlob(out.blob, out.filename)
+            if (out?.blob.size > 0) {
+                downloadBlob(out.blob, out.filename)
+            } else if (out) {
+                outputBar.setRecordingError('No video was recorded')
+            }
             state.lastRecording = out ? { size: out.blob.size, type: out.type } : null
-            if (out && removeSaved && !recorder.storageError) await removeTake(out.id)
+            if (out && (removeSaved || out.blob.size === 0) && !recorder.storageError) await removeTake(out.id)
         })().catch(() => {
             outputBar.setRecordingError('The take could not be saved. Keep this tab open.')
         }).finally(() => { finishingRecording = null })
