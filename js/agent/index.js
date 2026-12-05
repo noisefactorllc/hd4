@@ -11,7 +11,7 @@
  * @module agent
  */
 
-import { API_VERSION, makeFailure, registerCommand, runCommand } from './dispatcher.js'
+import { API_VERSION, makeFailure, registerCommand, runCommand, safeSnapshot, serialize } from './dispatcher.js'
 import { SCHEMAS } from './schemas.js'
 import * as commands from './commands.js'
 import { catalog, registerWebMCP, REMOTE } from './transports.js'
@@ -50,10 +50,10 @@ export function markAgentReady() {
     _readyResolve()
 }
 
-function unavailable(command) {
-    if (!SCHEMAS[command]) return makeFailure(command, 'NOT_FOUND_COMMAND', `Unknown command: ${command}`)
+function unavailable(command, state = null) {
+    if (!SCHEMAS[command]) return makeFailure(command, 'NOT_FOUND_COMMAND', `Unknown command: ${command}`, {}, state)
     return makeFailure(command, 'REMOTE_UNAVAILABLE',
-        `${command} needs the person at the browser and is not available through a session.`)
+        `${command} needs the person at the browser and is not available through a session.`, {}, state)
 }
 
 /**
@@ -73,8 +73,12 @@ export function createSeanceAgentRelay({ appVersion, uploadImage, onAgent }) {
         uploadImage,
         onAgent,
         async invoke(command, args) {
-            if (!REMOTE.has(command)) return { envelope: unavailable(command) }
             await HD4Agent.ready
+            if (!REMOTE.has(command)) {
+                return serialize(() => ({
+                    envelope: unavailable(command, safeSnapshot(HD4Agent._ctx, { remote: true })),
+                }))
+            }
             return runCommand(command, args, { remote: true })
         },
     })

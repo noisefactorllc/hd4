@@ -191,14 +191,23 @@ test('an agent in the session drives the owner\'s tab and sees its monitors as i
         await page.evaluate(() => window.HD4Agent.setOutput({ freeze: false }))
 
         // What needs the person at the browser, or what their browser keeps,
-        // is refused through the session.
+        // is refused through the session with a full state snapshot.
+        const expectedState = {
+            schemaVersion: '1.0',
+            program: { live: 3, preview: 2, transitioning: false },
+            online: { status: 'online', session: code },
+        }
         for (const [command, args] of [['setRecording', { recording: true }], ['saveMemory', { slot: 1 }], ['getSettings', {}], ['listDevices', {}]]) {
             const answer = await agent.call(command, args)
             expect(answer.envelope.error.code, command).toBe('REMOTE_UNAVAILABLE')
+            expect(answer.envelope.state, `${command} state`).toMatchObject(expectedState)
+            expect(answer.envelope.state.channels, `${command} channels`).toHaveLength(4)
         }
         expect(await page.evaluate(() => [window.__hd4.recorder.recording, window.__hd4.memory.list()])).toEqual([false, []])
         const unknown = await agent.call('noSuchCommand')
         expect(unknown.envelope.error.code).toBe('NOT_FOUND_COMMAND')
+        expect(unknown.envelope.state).toMatchObject(expectedState)
+        expect(unknown.envelope.state.channels).toHaveLength(4)
 
         // The person's own change reaches the agent through the documents.
         await page.selectOption('.hd4-monitor[data-channel="4"] .hd4-source-select', 'shader:Grid')

@@ -19,8 +19,9 @@ import { buildSnapshot } from './snapshot.js'
 export const API_VERSION = '1.0'
 
 let _tail = Promise.resolve()
+let _agent = null
 
-function serialize(fn) {
+export function serialize(fn) {
     const next = _tail.then(fn, fn)
     _tail = next.catch(() => {})
     return next
@@ -45,7 +46,8 @@ export function commandError(code, message, details = {}) {
     return err
 }
 
-function safeSnapshot(ctx, options) {
+export function safeSnapshot(ctx, options) {
+    if (!ctx) return null
     try {
         return buildSnapshot(ctx, options)
     } catch (err) {
@@ -71,10 +73,11 @@ const RUNNERS = new Map()
  * @param {(args: object, ctx: object, options: {remote?: boolean}) => Promise<{result: any, image?: Blob, warnings?: Array}>} handler
  */
 export function registerCommand(agent, name, handler) {
+    _agent = agent
     const run = (args = {}, options = {}) => serialize(async () => {
-        const ctx = agent._ctx
         try {
             await agent.ready
+            const ctx = agent._ctx
             const schema = SCHEMAS[name]
             if (schema) {
                 const v = validate(args, schema)
@@ -83,7 +86,7 @@ export function registerCommand(agent, name, handler) {
             const out = await handler(args, ctx, options)
             return { envelope: makeSuccess(name, out.result, safeSnapshot(ctx, options), out.warnings || []), image: out.image || null }
         } catch (err) {
-            const state = safeSnapshot(ctx, options)
+            const state = safeSnapshot(agent._ctx, options)
             if (err?.__agentError) {
                 const { code, message, details } = err.__agentError
                 return { envelope: makeFailure(name, code, message, details, state) }
@@ -103,8 +106,11 @@ export function registerCommand(agent, name, handler) {
  */
 export function runCommand(name, args = {}, options = {}) {
     const run = RUNNERS.get(name)
-    if (!run) return Promise.resolve({ envelope: makeFailure(name, 'NOT_FOUND_COMMAND', `Unknown command: ${name}`) })
-    return run(args, options)
+    if (run) return run(args, options)
+    return serialize(async () => {
+        await _agent?.ready
+        return { envelope: makeFailure(name, 'NOT_FOUND_COMMAND', `Unknown command: ${name}`, {}, safeSnapshot(_agent?._ctx, options)) }
+    })
 }
 
 async function inlineImage({ envelope, image }) {
