@@ -15,7 +15,7 @@ The full contract adds a reference for every command and its arguments:
 https://hd4.noisefactor.io/llms-full.txt
 
 The DSL itself (syntax, effects, parameters, surfaces) is specified by the
-Noisemaker contract: https://noisemaker.app/llms-full.txt
+Noisemaker contract: https://noisemaker.graphics/llms-full.txt
 
 For the roles and control paths of the other Noise Factor products,
 including Timeline's project-folder CLI and Layers' separate document, start
@@ -375,7 +375,7 @@ A syntax error has code `SYNTAX`. Diagnostics with severity `warning` do not sto
 ## Pointers
 
 - Full command reference: https://hd4.noisefactor.io/llms-full.txt
-- DSL and effect contract: https://noisemaker.app/llms-full.txt
+- DSL and effect contract: https://noisemaker.graphics/llms-full.txt
 - Agent tool: https://noisedeck.app/agent/seance-agent.mjs (`node seance-agent.mjs help`)
 - Source of truth in the page: `/js/agent/index.js` (registration), `/js/agent/commands.js`
   (handlers), `/js/agent/schemas.js` (argument schemas), `/js/agent/descriptions.js`

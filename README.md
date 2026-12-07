@@ -4,7 +4,7 @@
 
 HD4 is a broadcast-style video switcher with an integrated audio mixer.
 It runs entirely client-side in vanilla JavaScript on the Noise Factor platform.
-It uses the [Noisemaker](https://noisemaker.app) shader engine for video, WebAudio
+It uses the [Noisemaker](https://noisemaker.graphics) shader engine for video, WebAudio
 for sound, and the handfish design language for the interface.
 
 Its true north is the classic one-box AV mixer: pick a live channel,
